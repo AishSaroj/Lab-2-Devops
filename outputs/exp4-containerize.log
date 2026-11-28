@@ -1,0 +1,147 @@
+# exp4-containerize — Sat Nov 28 20:05:01 IST 2026
+
+==================== Build the image ====================
+
+$ docker build -t devops-lab2-app:v1 .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.81kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:18-alpine
+#2 DONE 1.5s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 128B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 234B 0.0s done
+#4 DONE 0.0s
+
+#5 [builder 1/4] FROM docker.io/library/node:18-alpine@sha256:8d6421d663b4c28fd3ebc498332f249011d118945588d0a35cb9bc4b8ca09d9e
+#5 resolve docker.io/library/node:18-alpine@sha256:8d6421d663b4c28fd3ebc498332f249011d118945588d0a35cb9bc4b8ca09d9e 0.0s done
+#5 DONE 0.0s
+
+#6 [production 2/6] RUN addgroup -g 1001 -S nodejs &&     adduser -S nodeuser -u 1001
+#6 CACHED
+
+#7 [production 3/6] WORKDIR /app
+#7 CACHED
+
+#8 [builder 3/4] COPY package*.json ./
+#8 CACHED
+
+#9 [builder 2/4] WORKDIR /app
+#9 CACHED
+
+#10 [builder 4/4] RUN npm ci --omit=dev
+#10 CACHED
+
+#11 [production 4/6] COPY --chown=nodeuser:nodejs --from=builder /app/node_modules ./node_modules
+#11 DONE 0.2s
+
+#12 [production 5/6] COPY --chown=nodeuser:nodejs src/ ./src/
+#12 DONE 0.1s
+
+#13 [production 6/6] COPY --chown=nodeuser:nodejs package*.json ./
+#13 DONE 0.1s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.3s done
+#14 exporting manifest sha256:1420508da901fcd9ae5c4bfdde8782a520e099d2a77ef2ff38ea187b73f0bd92 0.0s done
+#14 exporting config sha256:51b0f3d5006a0e8bf5256a0ebd683c10111e117f0631a9efe21ab05277bbaf06 0.0s done
+#14 exporting attestation manifest sha256:981983b1543a49da5859ce4db5a28209d48b21c6fb60553d118b979d5872bf86 0.0s done
+#14 exporting manifest list sha256:c7206e2c12a87c1c141cce26dcee61ec0d8d11b4aad6debd2c5c623f25759ef6 0.0s done
+#14 naming to docker.io/library/devops-lab2-app:v1
+#14 naming to docker.io/library/devops-lab2-app:v1 done
+#14 unpacking to docker.io/library/devops-lab2-app:v1
+#14 unpacking to docker.io/library/devops-lab2-app:v1 0.2s done
+#14 DONE 0.7s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/c4z6eam9jur5shsuib3bucagy
+
+==================== Image details ====================
+
+$ docker images devops-lab2-app
+IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
+devops-lab2-app:v1   c7206e2c12a8        187MB         45.7MB        
+
+# Each Dockerfile instruction becomes a layer (0B layers are metadata only)
+
+$ docker history devops-lab2-app:v1
+IMAGE          CREATED          CREATED BY                                      SIZE      COMMENT
+c7206e2c12a8   1 second ago     CMD ["node" "src/app.js"]                       0B        buildkit.dockerfile.v0
+<missing>      1 second ago     HEALTHCHECK {Test:[CMD-SHELL wget --no-verbo…   0B        buildkit.dockerfile.v0
+<missing>      1 second ago     EXPOSE [3000/tcp]                               0B        buildkit.dockerfile.v0
+<missing>      1 second ago     USER nodeuser                                   0B        buildkit.dockerfile.v0
+<missing>      1 second ago     COPY --chown=nodeuser:nodejs package*.json .…   197kB     buildkit.dockerfile.v0
+<missing>      1 second ago     COPY --chown=nodeuser:nodejs src/ ./src/ # b…   28.7kB    buildkit.dockerfile.v0
+<missing>      2 seconds ago    COPY --chown=nodeuser:nodejs /app/node_modul…   4.98MB    buildkit.dockerfile.v0
+<missing>      49 seconds ago   WORKDIR /app                                    8.19kB    buildkit.dockerfile.v0
+<missing>      50 seconds ago   RUN |1 APP_VERSION=v1 /bin/sh -c addgroup -g…   41kB      buildkit.dockerfile.v0
+<missing>      50 seconds ago   ENV APP_VERSION=v1                              0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   ENV PORT=3000                                   0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   ENV NODE_ENV=production                         0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   ARG APP_VERSION=v1                              0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   LABEL description=Node.js Express App - Lab …   0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   LABEL version=1.0                               0B        buildkit.dockerfile.v0
+<missing>      50 seconds ago   LABEL maintainer=DevOps Lab 2                   0B        buildkit.dockerfile.v0
+<missing>      20 months ago    CMD ["node"]                                    0B        buildkit.dockerfile.v0
+<missing>      20 months ago    ENTRYPOINT ["docker-entrypoint.sh"]             0B        buildkit.dockerfile.v0
+<missing>      20 months ago    COPY docker-entrypoint.sh /usr/local/bin/ # …   20.5kB    buildkit.dockerfile.v0
+<missing>      20 months ago    RUN /bin/sh -c apk add --no-cache --virtual …   5.47MB    buildkit.dockerfile.v0
+<missing>      20 months ago    ENV YARN_VERSION=1.22.22                        0B        buildkit.dockerfile.v0
+<missing>      20 months ago    RUN /bin/sh -c addgroup -g 1000 node     && …   122MB     buildkit.dockerfile.v0
+<missing>      20 months ago    ENV NODE_VERSION=18.20.8                        0B        buildkit.dockerfile.v0
+<missing>      21 months ago    CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
+<missing>      21 months ago    ADD alpine-minirootfs-3.21.3-x86_64.tar.gz /…   8.5MB     buildkit.dockerfile.v0
+
+$ docker image inspect devops-lab2-app:v1 --format 'Layers: {{len .RootFS.Layers}}  Size: {{.Size}} bytes  User: {{.Config.User}}'
+Layers: 9  Size: 45712536 bytes  User: nodeuser
+
+==================== Run the container ====================
+
+$ docker run -d --name lab2-app -p 3000:3000 devops-lab2-app:v1
+10f4cb67e53fc230a0e05328f105cc2496c299a3559ec4c58bf24212fd6db6aa
+
+$ sleep 15
+
+$ docker ps --filter name=lab2-app
+CONTAINER ID   IMAGE                COMMAND                  CREATED          STATUS                    PORTS                                         NAMES
+10f4cb67e53f   devops-lab2-app:v1   "docker-entrypoint.s…"   16 seconds ago   Up 16 seconds (healthy)   0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp   lab2-app
+
+$ curl -s http://localhost:3000/
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"10f4cb67e53f","environment":"production","timestamp":"2026-11-28T14:35:23.786Z"}
+$ curl -s http://localhost:3000/about
+{"success":true,"project":"DevOps Lab 2","description":"Node.js + Express app containerized with Docker and orchestrated on Kubernetes (Minikube)","stack":["Node.js","Express","Docker","Docker Compose","Kubernetes","Minikube","GitHub Actions"]}
+==================== Container behaviour ====================
+
+$ docker logs lab2-app
+🚀 Server running on http://localhost:3000
+📦 Environment: production
+
+$ docker inspect lab2-app --format 'Health: {{.State.Health.Status}}  PID: {{.State.Pid}}  IP: {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+Health: healthy  PID: 813  IP: 172.17.0.2
+
+# Runs as non-root user defined in the Dockerfile
+
+$ docker exec lab2-app whoami
+nodeuser
+
+$ docker exec lab2-app ls /app
+node_modules
+package-lock.json
+package.json
+src
+
+$ docker stats --no-stream lab2-app
+CONTAINER ID   NAME       CPU %     MEM USAGE / LIMIT     MEM %     NET I/O        BLOCK I/O   PIDS
+10f4cb67e53f   lab2-app   0.00%     17.47MiB / 7.648GiB   0.22%     2.31kB / 3kB   0B / 0B     7
+
+# Hostname inside the container = container ID
+
+$ docker exec lab2-app hostname
+10f4cb67e53f

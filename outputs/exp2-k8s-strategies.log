@@ -1,0 +1,399 @@
+# exp2-k8s-strategies — Sat Nov 28 20:31:17 IST 2026
+
+==================== Starting state ====================
+
+$ kubectl apply -f k8s/
+configmap/devops-lab2-config unchanged
+deployment.apps/devops-lab2-deployment unchanged
+service/devops-lab2-service unchanged
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+deployment "devops-lab2-deployment" successfully rolled out
+
+$ kubectl annotate deployment/devops-lab2-deployment kubernetes.io/change-cause='initial deploy v1' --overwrite
+deployment.apps/devops-lab2-deployment annotated
+
+$ kubectl get pods -l app=devops-lab2-app
+NAME                                      READY   STATUS    RESTARTS   AGE
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Running   0          30s
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Running   0          30s
+
+==================== Scaling — manual scale up to 5 replicas ====================
+
+$ kubectl scale deployment/devops-lab2-deployment --replicas=5
+deployment.apps/devops-lab2-deployment scaled
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 of 5 updated replicas are available...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 3 of 5 updated replicas are available...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 4 of 5 updated replicas are available...
+deployment "devops-lab2-deployment" successfully rolled out
+
+$ kubectl get pods -l app=devops-lab2-app -o wide
+NAME                                      READY   STATUS    RESTARTS   AGE   IP            NODE       NOMINATED NODE   READINESS GATES
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Running   0          43s   10.244.0.26   minikube   <none>           <none>
+devops-lab2-deployment-867c7b4c5f-cft52   1/1     Running   0          12s   10.244.0.31   minikube   <none>           <none>
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Running   0          43s   10.244.0.27   minikube   <none>           <none>
+devops-lab2-deployment-867c7b4c5f-jcs7x   1/1     Running   0          12s   10.244.0.30   minikube   <none>           <none>
+devops-lab2-deployment-867c7b4c5f-ppp9q   1/1     Running   0          12s   10.244.0.29   minikube   <none>           <none>
+
+# Requests are load-balanced across all 5 pods
+
+$ versions
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-ppp9q
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-ppp9q
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-ppp9q
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-jcs7x
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-5b4hf
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-cft52
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-ppp9q
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-5b4hf
+
+==================== Scaling — scale down to 3 replicas ====================
+
+$ kubectl scale deployment/devops-lab2-deployment --replicas=3
+deployment.apps/devops-lab2-deployment scaled
+
+$ sleep 5
+
+$ kubectl get pods -l app=devops-lab2-app
+NAME                                      READY   STATUS        RESTARTS   AGE
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Running       0          56s
+devops-lab2-deployment-867c7b4c5f-cft52   1/1     Terminating   0          25s
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Running       0          56s
+devops-lab2-deployment-867c7b4c5f-jcs7x   1/1     Running       0          25s
+devops-lab2-deployment-867c7b4c5f-ppp9q   1/1     Terminating   0          25s
+
+$ kubectl get deployment devops-lab2-deployment
+NAME                     READY   UP-TO-DATE   AVAILABLE   AGE
+devops-lab2-deployment   3/3     3            3           57s
+
+==================== Rolling update v1 -> v2 (maxSurge=1, maxUnavailable=0) ====================
+
+$ docker build -q -t devops-lab2-app:v2 --build-arg APP_VERSION=v2 .
+sha256:9f0e2749db5659640a2698bca79a9c300886c3df439cadcc3ed34458d186c32a
+
+$ minikube image load devops-lab2-app:v2
+
+$ kubectl set image deployment/devops-lab2-deployment app=devops-lab2-app:v2
+deployment.apps/devops-lab2-deployment image updated
+
+$ kubectl annotate deployment/devops-lab2-deployment kubernetes.io/change-cause='rolling update to v2' --overwrite
+deployment.apps/devops-lab2-deployment annotated
+
+# Pods are replaced one at a time; old pods are removed only after new ones are Ready
+
+$ kubectl get pods -l app=devops-lab2-app -w --request-timeout=45s 2>/dev/null | head -40 & sleep 1; kubectl rollout status deployment/devops-lab2-deployment --timeout=180s; wait
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+deployment "devops-lab2-deployment" successfully rolled out
+NAME                                      READY   STATUS              RESTARTS   AGE
+devops-lab2-deployment-5846fd989d-kzgkw   0/1     ContainerCreating   0          1s
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Running             0          79s
+devops-lab2-deployment-867c7b4c5f-cft52   1/1     Terminating         0          48s
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Running             0          79s
+devops-lab2-deployment-867c7b4c5f-jcs7x   1/1     Running             0          48s
+devops-lab2-deployment-867c7b4c5f-ppp9q   1/1     Terminating         0          48s
+devops-lab2-deployment-5846fd989d-kzgkw   0/1     ContainerCreating   0          1s
+devops-lab2-deployment-5846fd989d-kzgkw   0/1     Running             0          2s
+devops-lab2-deployment-867c7b4c5f-cft52   0/1     Error               0          53s
+devops-lab2-deployment-867c7b4c5f-ppp9q   0/1     Error               0          53s
+devops-lab2-deployment-867c7b4c5f-ppp9q   0/1     Error               0          54s
+devops-lab2-deployment-867c7b4c5f-ppp9q   0/1     Error               0          54s
+devops-lab2-deployment-867c7b4c5f-cft52   0/1     Error               0          54s
+devops-lab2-deployment-867c7b4c5f-cft52   0/1     Error               0          54s
+devops-lab2-deployment-5846fd989d-kzgkw   1/1     Running             0          12s
+devops-lab2-deployment-5846fd989d-kzgkw   1/1     Running             0          12s
+devops-lab2-deployment-867c7b4c5f-jcs7x   1/1     Terminating         0          59s
+devops-lab2-deployment-867c7b4c5f-jcs7x   1/1     Terminating         0          59s
+devops-lab2-deployment-5846fd989d-gfslx   0/1     Pending             0          0s
+devops-lab2-deployment-5846fd989d-gfslx   0/1     Pending             0          0s
+devops-lab2-deployment-5846fd989d-gfslx   0/1     ContainerCreating   0          0s
+devops-lab2-deployment-5846fd989d-gfslx   0/1     ContainerCreating   0          1s
+devops-lab2-deployment-5846fd989d-gfslx   0/1     Running             0          1s
+devops-lab2-deployment-5846fd989d-gfslx   1/1     Running             0          12s
+devops-lab2-deployment-5846fd989d-gfslx   1/1     Running             0          12s
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Terminating         0          102s
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Terminating         0          102s
+devops-lab2-deployment-5846fd989d-52mnr   0/1     Pending             0          0s
+devops-lab2-deployment-5846fd989d-52mnr   0/1     Pending             0          0s
+devops-lab2-deployment-5846fd989d-52mnr   0/1     ContainerCreating   0          0s
+devops-lab2-deployment-5846fd989d-52mnr   0/1     ContainerCreating   0          1s
+devops-lab2-deployment-5846fd989d-52mnr   0/1     Running             0          1s
+devops-lab2-deployment-5846fd989d-52mnr   1/1     Running             0          12s
+devops-lab2-deployment-5846fd989d-52mnr   1/1     Running             0          12s
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Terminating         0          114s
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Terminating         0          114s
+devops-lab2-deployment-867c7b4c5f-jcs7x   0/1     Error               0          90s
+devops-lab2-deployment-867c7b4c5f-jcs7x   0/1     Error               0          90s
+devops-lab2-deployment-867c7b4c5f-jcs7x   0/1     Error               0          90s
+
+$ kubectl get replicaset -l app=devops-lab2-app
+NAME                                DESIRED   CURRENT   READY   AGE
+devops-lab2-deployment-5846fd989d   3         3         3       46s
+devops-lab2-deployment-867c7b4c5f   0         0         0       2m4s
+
+$ kubectl get pods -l app=devops-lab2-app -o custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image,STATUS:.status.phase
+POD                                       IMAGE                STATUS
+devops-lab2-deployment-5846fd989d-52mnr   devops-lab2-app:v2   Running
+devops-lab2-deployment-5846fd989d-gfslx   devops-lab2-app:v2   Running
+devops-lab2-deployment-5846fd989d-kzgkw   devops-lab2-app:v2   Running
+devops-lab2-deployment-867c7b4c5f-5b4hf   devops-lab2-app:v1   Running
+devops-lab2-deployment-867c7b4c5f-j2v7z   devops-lab2-app:v1   Running
+
+$ versions
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-52mnr
+version=v2  pod=devops-lab2-deployment-5846fd989d-52mnr
+version=v2  pod=devops-lab2-deployment-5846fd989d-52mnr
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+
+$ kubectl rollout history deployment/devops-lab2-deployment
+deployment.apps/devops-lab2-deployment 
+REVISION  CHANGE-CAUSE
+1         initial deploy v1
+2         rolling update to v2
+
+
+==================== Failed update to v3 (image does not exist) ====================
+
+$ kubectl set image deployment/devops-lab2-deployment app=devops-lab2-app:v3-broken
+deployment.apps/devops-lab2-deployment image updated
+
+$ kubectl annotate deployment/devops-lab2-deployment kubernetes.io/change-cause='broken update v3' --overwrite
+deployment.apps/devops-lab2-deployment annotated
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=40s || echo 'ROLLOUT STUCK — new pod cannot start'
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+error: timed out waiting for the condition
+ROLLOUT STUCK — new pod cannot start
+
+$ kubectl get pods -l app=devops-lab2-app
+NAME                                      READY   STATUS              RESTARTS   AGE
+devops-lab2-deployment-5846fd989d-52mnr   1/1     Running             0          72s
+devops-lab2-deployment-5846fd989d-gfslx   1/1     Running             0          84s
+devops-lab2-deployment-5846fd989d-kzgkw   1/1     Running             0          96s
+devops-lab2-deployment-787848b5ff-kwhtw   0/1     ErrImageNeverPull   0          40s
+
+# maxUnavailable=0 keeps all v2 pods serving traffic while v3 is broken:
+
+$ versions
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-52mnr
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-52mnr
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+
+==================== Rollback ====================
+
+$ kubectl rollout undo deployment/devops-lab2-deployment
+Warning: resource deployments/devops-lab2-deployment was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/devops-lab2-deployment rolled back
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+deployment "devops-lab2-deployment" successfully rolled out
+
+$ kubectl get pods -l app=devops-lab2-app
+NAME                                      READY   STATUS        RESTARTS   AGE
+devops-lab2-deployment-5846fd989d-52mnr   1/1     Running       0          79s
+devops-lab2-deployment-5846fd989d-gfslx   1/1     Running       0          91s
+devops-lab2-deployment-5846fd989d-kzgkw   1/1     Running       0          103s
+devops-lab2-deployment-787848b5ff-kwhtw   0/1     Terminating   0          47s
+
+$ versions
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-kzgkw
+version=v2  pod=devops-lab2-deployment-5846fd989d-gfslx
+
+$ kubectl rollout history deployment/devops-lab2-deployment
+deployment.apps/devops-lab2-deployment 
+REVISION  CHANGE-CAUSE
+1         initial deploy v1
+3         broken update v3
+4         rolling update to v2
+
+
+# Roll back further, to a specific revision (v1)
+
+$ kubectl rollout undo deployment/devops-lab2-deployment --to-revision=1
+Warning: resource deployments/devops-lab2-deployment was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/devops-lab2-deployment rolled back
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+deployment "devops-lab2-deployment" successfully rolled out
+
+$ versions
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-cxkdg
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-74pbv
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-kx7d8
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-74pbv
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-cxkdg
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-74pbv
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-cxkdg
+version=v1  pod=devops-lab2-deployment-867c7b4c5f-kx7d8
+
+$ kubectl rollout history deployment/devops-lab2-deployment
+deployment.apps/devops-lab2-deployment 
+REVISION  CHANGE-CAUSE
+3         broken update v3
+4         rolling update to v2
+5         initial deploy v1
+
+
+==================== Autoscaling (HPA) — scale on CPU load ====================
+
+$ minikube addons enable metrics-server
+* metrics-server is an addon maintained by Kubernetes. For any concerns contact minikube on GitHub.
+You can view the list of minikube maintainers at: https://github.com/kubernetes/minikube/blob/master/OWNERS
+  - Using image registry.k8s.io/metrics-server/metrics-server:v0.9.0
+* The 'metrics-server' addon is enabled
+
+$ kubectl -n kube-system rollout status deployment/metrics-server --timeout=180s
+deployment "metrics-server" successfully rolled out
+
+# Waiting for the Metrics API to report pod usage...
+
+$ kubectl top pods -l app=devops-lab2-app
+NAME                                      CPU(cores)   MEMORY(bytes)   
+devops-lab2-deployment-5846fd989d-52mnr   1m           17Mi            
+devops-lab2-deployment-5846fd989d-gfslx   1m           17Mi            
+devops-lab2-deployment-5846fd989d-kzgkw   1m           17Mi            
+
+$ kubectl autoscale deployment/devops-lab2-deployment --cpu=50% --min=2 --max=6
+horizontalpodautoscaler.autoscaling/devops-lab2-deployment autoscaled
+
+# Generate load: 3 pods hammering the Service
+
+$ kubectl create deployment load-gen --image=busybox --replicas=3 -- sh -c 'while true; do wget -q -O- http://devops-lab2-service/ >/dev/null; done'
+deployment.apps/load-gen created
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: <unknown>/50%   2     6     3     16s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: <unknown>/50%   2     6     3     31s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: <unknown>/50%   2     6     3     46s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: <unknown>/50%   2     6     3     62s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: 169%/50%   2     6     3     77s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: 169%/50%   2     6     6     92s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: 169%/50%   2     6     6     108s
+
+$ kubectl get hpa devops-lab2-deployment --no-headers
+devops-lab2-deployment   Deployment/devops-lab2-deployment   cpu: 169%/50%   2     6     6     2m3s
+
+$ kubectl top pods -l app=devops-lab2-app
+NAME                                      CPU(cores)   MEMORY(bytes)   
+devops-lab2-deployment-867c7b4c5f-74pbv   178m         55Mi            
+devops-lab2-deployment-867c7b4c5f-cxkdg   165m         55Mi            
+devops-lab2-deployment-867c7b4c5f-kx7d8   164m         53Mi            
+
+$ kubectl get pods -l app=devops-lab2-app
+NAME                                      READY   STATUS    RESTARTS   AGE
+devops-lab2-deployment-867c7b4c5f-69nqt   1/1     Running   0          47s
+devops-lab2-deployment-867c7b4c5f-74pbv   1/1     Running   0          2m33s
+devops-lab2-deployment-867c7b4c5f-7sz5s   1/1     Running   0          47s
+devops-lab2-deployment-867c7b4c5f-cxkdg   1/1     Running   0          2m44s
+devops-lab2-deployment-867c7b4c5f-kx7d8   1/1     Running   0          2m22s
+devops-lab2-deployment-867c7b4c5f-rcfzl   1/1     Running   0          47s
+
+$ kubectl describe hpa devops-lab2-deployment
+Name:                                                  devops-lab2-deployment
+Namespace:                                             default
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Sat, 28 Nov 2026 20:34:36 +0530
+Reference:                                             Deployment/devops-lab2-deployment
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  169% (169m) / 50%
+Min replicas:                                          2
+Max replicas:                                          6
+Deployment pods:                                       6 current / 6 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooManyReplicas   the desired replica count is more than the maximum replica count
+  ScaledToZero    False   NotScaledToZero   the HPA controller did not scale the workload to zero
+Events:
+  Type     Reason                        Age                 From                       Message
+  ----     ------                        ----                ----                       -------
+  Warning  FailedGetResourceMetric       64s (x5 over 2m4s)  horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  64s (x5 over 2m4s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Normal   SuccessfulRescale             48s                 horizontal-pod-autoscaler  New size: 6; reason: cpu resource utilization (percentage of request) above target
+
+# Stop the load — HPA scales back down after its stabilisation window (~5 min)
+
+$ kubectl delete deployment load-gen
+deployment.apps "load-gen" deleted from default namespace
+
+$ kubectl delete hpa devops-lab2-deployment
+horizontalpodautoscaler.autoscaling "devops-lab2-deployment" deleted from default namespace
+
+==================== Restore desired state from manifests ====================
+
+$ kubectl apply -f k8s/
+configmap/devops-lab2-config unchanged
+deployment.apps/devops-lab2-deployment configured
+service/devops-lab2-service unchanged
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+deployment "devops-lab2-deployment" successfully rolled out
+
+$ kubectl get deploy,rs,pods,svc -l app=devops-lab2-app
+NAME                                     READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/devops-lab2-deployment   2/2     2            2           5m53s
+
+NAME                                                DESIRED   CURRENT   READY   AGE
+replicaset.apps/devops-lab2-deployment-5846fd989d   0         0         0       4m35s
+replicaset.apps/devops-lab2-deployment-787848b5ff   0         0         0       3m39s
+replicaset.apps/devops-lab2-deployment-867c7b4c5f   2         2         2       5m53s
+
+NAME                                          READY   STATUS        RESTARTS   AGE
+pod/devops-lab2-deployment-867c7b4c5f-69nqt   1/1     Terminating   0          49s
+pod/devops-lab2-deployment-867c7b4c5f-74pbv   1/1     Running       0          2m35s
+pod/devops-lab2-deployment-867c7b4c5f-7sz5s   1/1     Terminating   0          49s
+pod/devops-lab2-deployment-867c7b4c5f-cxkdg   1/1     Running       0          2m46s
+pod/devops-lab2-deployment-867c7b4c5f-kx7d8   1/1     Terminating   0          2m24s
+pod/devops-lab2-deployment-867c7b4c5f-rcfzl   1/1     Terminating   0          49s
+
+NAME                          TYPE       CLUSTER-IP    EXTERNAL-IP   PORT(S)        AGE
+service/devops-lab2-service   NodePort   10.111.3.64   <none>        80:30080/TCP   5m52s

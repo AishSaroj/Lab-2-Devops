@@ -1,0 +1,88 @@
+# exp8-cd-deploy — Sat Nov 28 20:37:47 IST 2026
+
+==================== Stage 1: test ====================
+
+$ npm test -- --silent
+
+> devops-lab2-k8s@1.0.0 test
+> jest --coverage --silent
+
+PASS __tests__/app.test.js
+------------|---------|----------|---------|---------|-------------------
+File        | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+------------|---------|----------|---------|---------|-------------------
+All files   |   86.48 |    66.66 |   66.66 |   86.48 |                   
+ src        |   79.16 |       50 |   33.33 |   79.16 |                   
+  app.js    |   79.16 |       50 |   33.33 |   79.16 | 32-33,41-43       
+ src/routes |     100 |    83.33 |     100 |     100 |                   
+  health.js |     100 |      100 |     100 |     100 |                   
+  index.js  |     100 |    83.33 |     100 |     100 | 14                
+------------|---------|----------|---------|---------|-------------------
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        2.16 s, estimated 3 s
+
+==================== Stage 2: build image devops-lab2-app:8ef9f30 ====================
+
+$ docker build -q -t devops-lab2-app:8ef9f30 --build-arg APP_VERSION=8ef9f30 .
+sha256:95ae5912e1d99580f85a9f2a10c93680e88108dc061d10ad425277030df6ec7b
+
+$ minikube image load devops-lab2-app:8ef9f30
+
+==================== Stage 3: apply manifests ====================
+
+$ kubectl apply -f k8s/
+configmap/devops-lab2-config unchanged
+deployment.apps/devops-lab2-deployment unchanged
+service/devops-lab2-service unchanged
+
+$ kubectl set image deployment/devops-lab2-deployment app=devops-lab2-app:8ef9f30
+deployment.apps/devops-lab2-deployment image updated
+
+$ kubectl annotate deployment/devops-lab2-deployment kubernetes.io/change-cause='CD deploy 8ef9f30' --overwrite
+deployment.apps/devops-lab2-deployment annotated
+
+==================== Stage 4: wait for rollout ====================
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 old replicas are pending termination...
+deployment "devops-lab2-deployment" successfully rolled out
+
+==================== Stage 5: smoke test ====================
+
+$ incluster 'curl -fsS http://devops-lab2-service/health && echo && curl -fsS http://devops-lab2-service/'
+{"success":true,"status":"healthy","uptime":25.795416764,"timestamp":"2026-11-28T15:08:41.769Z","memory":{"rss":60624896,"heapTotal":10338304,"heapUsed":7430568,"external":1074395,"arrayBuffers":41162}}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"8ef9f30","hostname":"devops-lab2-deployment-7b84c85c47-qks64","environment":"production","timestamp":"2026-11-28T15:08:41.794Z"}
+
+$ kubectl get deploy,rs,pods -l app=devops-lab2-app
+NAME                                     READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/devops-lab2-deployment   2/2     2            2           7m56s
+
+NAME                                                DESIRED   CURRENT   READY   AGE
+replicaset.apps/devops-lab2-deployment-5846fd989d   0         0         0       6m38s
+replicaset.apps/devops-lab2-deployment-787848b5ff   0         0         0       5m42s
+replicaset.apps/devops-lab2-deployment-7b84c85c47   2         2         2       29s
+replicaset.apps/devops-lab2-deployment-867c7b4c5f   0         0         0       7m56s
+
+NAME                                          READY   STATUS        RESTARTS   AGE
+pod/devops-lab2-deployment-7b84c85c47-9jz7q   1/1     Running       0          18s
+pod/devops-lab2-deployment-7b84c85c47-qks64   1/1     Running       0          29s
+pod/devops-lab2-deployment-867c7b4c5f-74pbv   1/1     Terminating   0          4m38s
+pod/devops-lab2-deployment-867c7b4c5f-cxkdg   1/1     Terminating   0          4m49s
+
+$ kubectl rollout history deployment/devops-lab2-deployment
+deployment.apps/devops-lab2-deployment 
+REVISION  CHANGE-CAUSE
+3         broken update v3
+4         rolling update to v2
+5         initial deploy v1
+6         CD deploy 8ef9f30
+
+
+DEPLOY SUCCEEDED: devops-lab2-app:8ef9f30

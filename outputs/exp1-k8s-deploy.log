@@ -1,0 +1,172 @@
+# exp1-k8s-deploy — Sat Nov 28 20:30:17 IST 2026
+
+==================== Cluster ====================
+
+$ minikube status
+minikube
+type: Control Plane
+host: Running
+kubelet: Running
+apiserver: Running
+kubeconfig: Configured
+
+
+$ kubectl cluster-info
+Kubernetes control plane is running at https://127.0.0.1:60908
+CoreDNS is running at https://127.0.0.1:60908/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+
+To further debug and diagnose cluster problems, use 'kubectl cluster-info dump'.
+
+$ kubectl get nodes -o wide
+NAME       STATUS   ROLES           AGE   VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                              CONTAINER-RUNTIME
+minikube   Ready    control-plane   15m   v1.37.0   192.168.49.2   <none>        Debian GNU/Linux 12 (bookworm)   6.18.33.2-microsoft-standard-WSL2 (amd64)   containerd://2.3.4
+
+==================== Build the image and load it into Minikube ====================
+
+$ docker build -q -t devops-lab2-app:v1 --build-arg APP_VERSION=v1 .
+sha256:56031dfe45497992913dfc69a5307b0abfe2970e43a30aa64779cfca04891900
+
+$ minikube image load devops-lab2-app:v1
+
+$ minikube image ls | grep devops-lab2-app
+docker.io/library/devops-lab2-app:v2
+docker.io/library/devops-lab2-app:v1
+
+==================== Apply manifests ====================
+
+$ kubectl apply -f k8s/configmap.yaml
+configmap/devops-lab2-config created
+
+$ kubectl apply -f k8s/deployment.yaml
+deployment.apps/devops-lab2-deployment created
+
+$ kubectl apply -f k8s/service.yaml
+service/devops-lab2-service created
+
+$ kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 0 of 2 updated replicas are available...
+Waiting for deployment "devops-lab2-deployment" rollout to finish: 1 of 2 updated replicas are available...
+deployment "devops-lab2-deployment" successfully rolled out
+
+==================== Verify ====================
+
+$ kubectl get configmap devops-lab2-config -o yaml
+apiVersion: v1
+data:
+  APP_NAME: devops-lab2-app
+  NODE_ENV: production
+  PORT: "3000"
+kind: ConfigMap
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","data":{"APP_NAME":"devops-lab2-app","NODE_ENV":"production","PORT":"3000"},"kind":"ConfigMap","metadata":{"annotations":{},"labels":{"app":"devops-lab2-app"},"name":"devops-lab2-config","namespace":"default"}}
+  creationTimestamp: "2026-11-28T15:00:48Z"
+  labels:
+    app: devops-lab2-app
+  name: devops-lab2-config
+  namespace: default
+  resourceVersion: "1880"
+  uid: 74d3c082-d290-4491-8092-32c84a506968
+
+$ kubectl get deployment devops-lab2-deployment -o wide
+NAME                     READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES               SELECTOR
+devops-lab2-deployment   2/2     2            2           13s   app          devops-lab2-app:v1   app=devops-lab2-app
+
+$ kubectl get replicaset -l app=devops-lab2-app
+NAME                                DESIRED   CURRENT   READY   AGE
+devops-lab2-deployment-867c7b4c5f   2         2         2       14s
+
+$ kubectl get pods -l app=devops-lab2-app -o wide
+NAME                                      READY   STATUS    RESTARTS   AGE   IP            NODE       NOMINATED NODE   READINESS GATES
+devops-lab2-deployment-867c7b4c5f-5b4hf   1/1     Running   0          14s   10.244.0.26   minikube   <none>           <none>
+devops-lab2-deployment-867c7b4c5f-j2v7z   1/1     Running   0          14s   10.244.0.27   minikube   <none>           <none>
+
+$ kubectl get service devops-lab2-service -o wide
+NAME                  TYPE       CLUSTER-IP    EXTERNAL-IP   PORT(S)        AGE   SELECTOR
+devops-lab2-service   NodePort   10.111.3.64   <none>        80:30080/TCP   13s   app=devops-lab2-app
+
+$ kubectl get endpointslices -l kubernetes.io/service-name=devops-lab2-service
+NAME                        ADDRESSTYPE   PORTS   ENDPOINTS                 AGE
+devops-lab2-service-9psld   IPv4          3000    10.244.0.26,10.244.0.27   13s
+
+$ kubectl describe deployment devops-lab2-deployment
+Name:                   devops-lab2-deployment
+Namespace:              default
+CreationTimestamp:      Sat, 28 Nov 2026 20:30:48 +0530
+Labels:                 app=devops-lab2-app
+Annotations:            deployment.kubernetes.io/revision: 1
+Selector:               app=devops-lab2-app
+Replicas:               2 desired | 2 updated | 2 total | 2 available | 0 unavailable
+StrategyType:           RollingUpdate
+MinReadySeconds:        0
+RollingUpdateStrategy:  0 max unavailable, 1 max surge
+Pod Template:
+  Labels:  app=devops-lab2-app
+  Containers:
+   app:
+    Image:      devops-lab2-app:v1
+    Port:       3000/TCP
+    Host Port:  0/TCP
+    Limits:
+      cpu:     250m
+      memory:  128Mi
+    Requests:
+      cpu:      100m
+      memory:   64Mi
+    Liveness:   http-get http://:3000/health delay=15s timeout=1s period=20s #success=1 #failure=3
+    Readiness:  http-get http://:3000/health delay=10s timeout=1s period=10s #success=1 #failure=3
+    Environment Variables from:
+      devops-lab2-config  ConfigMap  Optional: false
+    Environment:          <none>
+    Mounts:               <none>
+  Volumes:                <none>
+  Node-Selectors:         <none>
+  Tolerations:            <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    NewReplicaSetAvailable
+OldReplicaSets:  <none>
+NewReplicaSet:   devops-lab2-deployment-867c7b4c5f (2/2 replicas created)
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  14s   deployment-controller  Scaled up replica set devops-lab2-deployment-867c7b4c5f from 0 to 2
+
+$ kubectl logs devops-lab2-deployment-867c7b4c5f-5b4hf
+🚀 Server running on http://localhost:3000
+📦 Environment: production
+
+# Env vars injected from the ConfigMap
+
+$ kubectl exec devops-lab2-deployment-867c7b4c5f-5b4hf -- printenv | grep -E 'NODE_ENV|PORT=|APP_'
+APP_VERSION=v1
+NODE_ENV=production
+PORT=3000
+APP_NAME=devops-lab2-app
+DEVOPS_LAB2_SERVICE_SERVICE_PORT=80
+KUBERNETES_PORT=tcp://10.96.0.1:443
+KUBERNETES_SERVICE_PORT=443
+KUBERNETES_PORT_443_TCP_PORT=443
+DEVOPS_LAB2_SERVICE_PORT=tcp://10.111.3.64:80
+DEVOPS_LAB2_SERVICE_PORT_80_TCP_PORT=80
+
+==================== Access the Service ====================
+
+# From inside the cluster (Service DNS name, load-balanced across pods):
+
+$ incluster 'for i in 1 2 3 4 5 6; do curl -s http://devops-lab2-service/; echo; done'
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-j2v7z","environment":"production","timestamp":"2026-11-28T15:01:07.541Z"}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-j2v7z","environment":"production","timestamp":"2026-11-28T15:01:07.561Z"}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-j2v7z","environment":"production","timestamp":"2026-11-28T15:01:07.577Z"}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-5b4hf","environment":"production","timestamp":"2026-11-28T15:01:07.592Z"}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-j2v7z","environment":"production","timestamp":"2026-11-28T15:01:07.604Z"}
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"devops-lab2-deployment-867c7b4c5f-j2v7z","environment":"production","timestamp":"2026-11-28T15:01:07.617Z"}
+
+
+# From the host via NodePort (192.168.49.2:30080) — on Windows/macOS use: minikube service devops-lab2-service --url
+
+$ kubectl port-forward service/devops-lab2-service 8081:80 >/dev/null 2>&1 & PF=$!; sleep 6; curl -s http://localhost:8081/health; echo; kill $PF 2>/dev/null
+{"success":true,"status":"healthy","uptime":26.907693762,"timestamp":"2026-11-28T15:01:17.171Z","memory":{"rss":58499072,"heapTotal":9551872,"heapUsed":7708504,"external":1074395,"arrayBuffers":41162}}

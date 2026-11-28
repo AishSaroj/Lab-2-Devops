@@ -1,0 +1,121 @@
+# exp7-network — Sat Nov 28 20:09:20 IST 2026
+
+==================== Create a user-defined bridge network ====================
+
+$ docker network create --driver bridge --subnet 172.28.0.0/16 lab2-net
+869652e8901bb8fd3a6a8fc622cdf0f855d0a6aff3ef9dfa0ac4aed276c6b2f5
+
+$ docker network ls
+NETWORK ID     NAME       DRIVER    SCOPE
+2881c080ead1   bridge     bridge    local
+40939157d990   host       host      local
+869652e8901b   lab2-net   bridge    local
+d9af146dda38   minikube   bridge    local
+faf29ae7e954   none       null      local
+
+==================== Start two containers on the network ====================
+
+$ docker run -d --name web --network lab2-net devops-lab2-app:v1
+7f6dcb2cfcdd328b97482f3620b4f7a54b95410c3b1718d73f2640b2c2d53999
+
+$ docker run -d --name client --network lab2-net alpine sleep 3600
+946b3e714913eaf8a9b45d2fa5d8bd5230698ea5856e811db41c91cf64860b73
+
+$ sleep 12
+
+$ docker network inspect lab2-net --format '{{range .Containers}}{{.Name}} -> {{.IPv4Address}}{{println}}{{end}}'
+web -> 172.28.0.2/16
+client -> 172.28.0.3/16
+
+web IP = 172.28.0.2   client IP = 172.28.0.3
+
+==================== Communication using the container NAME (Docker embedded DNS) ====================
+
+$ docker exec client nslookup web
+Server:		127.0.0.11
+Address:	127.0.0.11:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	web
+Address: 172.28.0.2
+
+
+$ docker exec client ping -c 3 web
+PING web (172.28.0.2): 56 data bytes
+64 bytes from 172.28.0.2: seq=0 ttl=64 time=0.481 ms
+64 bytes from 172.28.0.2: seq=1 ttl=64 time=0.180 ms
+64 bytes from 172.28.0.2: seq=2 ttl=64 time=0.124 ms
+
+--- web ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.124/0.261/0.481 ms
+
+$ docker exec client wget -qO- http://web:3000/
+{"success":true,"message":"Welcome to DevOps Lab 2 - Containerization & Kubernetes Orchestration","appName":"devops-lab2-app","version":"v1","hostname":"7f6dcb2cfcdd","environment":"production","timestamp":"2026-11-28T14:39:44.565Z"}
+==================== Communication using the container IP ADDRESS ====================
+
+$ docker exec client ping -c 3 172.28.0.2
+PING 172.28.0.2 (172.28.0.2): 56 data bytes
+64 bytes from 172.28.0.2: seq=0 ttl=64 time=0.203 ms
+64 bytes from 172.28.0.2: seq=1 ttl=64 time=0.224 ms
+64 bytes from 172.28.0.2: seq=2 ttl=64 time=0.179 ms
+
+--- 172.28.0.2 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.179/0.202/0.224 ms
+
+$ docker exec client wget -qO- http://172.28.0.2:3000/health
+{"success":true,"status":"healthy","uptime":19.476720275,"timestamp":"2026-11-28T14:39:47.250Z","memory":{"rss":58331136,"heapTotal":9289728,"heapUsed":7442072,"external":1074395,"arrayBuffers":41162}}
+# Reverse direction: web -> client by name
+
+$ docker exec web ping -c 2 client
+PING client (172.28.0.3): 56 data bytes
+64 bytes from 172.28.0.3: seq=0 ttl=42 time=0.257 ms
+64 bytes from 172.28.0.3: seq=1 ttl=42 time=0.095 ms
+
+--- client ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 0.095/0.176/0.257 ms
+
+==================== Contrast — default bridge network has no name resolution ====================
+
+$ docker run -d --name d-web devops-lab2-app:v1
+ff50cd0bc502bf4f68ce0d9cd4b62eecde45a951380c9d14ad4160b2587a7c52
+
+$ docker run -d --name d-client alpine sleep 3600
+75b001fd73e6c94998ad432684613f7c43236f812b3c29d73e46bc16d6630e9f
+
+$ docker exec d-client ping -c 2 d-web || echo 'NAME RESOLUTION FAILS on the default bridge'
+ping: bad address 'd-web'
+NAME RESOLUTION FAILS on the default bridge
+
+$ docker exec d-client ping -c 2 172.17.0.2
+PING 172.17.0.2 (172.17.0.2): 56 data bytes
+64 bytes from 172.17.0.2: seq=0 ttl=64 time=0.228 ms
+64 bytes from 172.17.0.2: seq=1 ttl=64 time=0.190 ms
+
+--- 172.17.0.2 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 0.190/0.209/0.228 ms
+
+# Isolation: a container on lab2-net cannot reach one on the default bridge
+
+$ docker exec client ping -c 2 -W 2 172.17.0.2 || echo 'UNREACHABLE - networks are isolated'
+PING 172.17.0.2 (172.17.0.2): 56 data bytes
+
+--- 172.17.0.2 ping statistics ---
+2 packets transmitted, 0 packets received, 100% packet loss
+UNREACHABLE - networks are isolated
+
+==================== Cleanup ====================
+
+$ docker rm -f web client d-web d-client
+web
+client
+d-web
+d-client
+
+$ docker network rm lab2-net
+lab2-net

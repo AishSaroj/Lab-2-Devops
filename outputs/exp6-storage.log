@@ -1,0 +1,105 @@
+# exp6-storage — Sat Nov 28 20:08:38 IST 2026
+
+==================== Part A — data in the container's writable layer is lost ====================
+
+$ docker run -d --name c-layer alpine sleep 3600
+Unable to find image 'alpine:latest' locally
+latest: Pulling from library/alpine
+881fc932939e: Pulling fs layer
+86ff264fe568: Download complete
+c35a7d82b8fa: Download complete
+881fc932939e: Download complete
+881fc932939e: Pull complete
+Digest: sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+Status: Downloaded newer image for alpine:latest
+5bb26a7e2181dd9f52f9de7480cfeee010f2e6bff58f78deedab29552e289f03
+
+$ docker exec c-layer sh -c 'echo "written at $(date)" > /tmp/notes.txt && cat /tmp/notes.txt'
+written at Sat Nov 28 14:39:07 UTC 2026
+
+$ docker rm -f c-layer
+c-layer
+
+# Same image, new container: the file is gone
+
+$ docker run --rm --name c-layer alpine sh -c 'cat /tmp/notes.txt || echo "FILE NOT FOUND - data was lost with the container"'
+FILE NOT FOUND - data was lost with the container
+cat: can't open '/tmp/notes.txt': No such file or directory
+
+==================== Part B — Docker named volume survives the container ====================
+
+$ docker volume create lab2-data
+lab2-data
+
+$ docker volume ls --filter name=lab2-data
+DRIVER    VOLUME NAME
+local     lab2-data
+
+$ docker volume inspect lab2-data
+[
+    {
+        "CreatedAt": "2026-11-28T14:39:09Z",
+        "Driver": "local",
+        "Labels": null,
+        "Mountpoint": "/var/lib/docker/volumes/lab2-data/_data",
+        "Name": "lab2-data",
+        "Options": null,
+        "Scope": "local"
+    }
+]
+
+$ docker run --name c-vol1 -v lab2-data:/data alpine sh -c 'echo "saved by c-vol1 at $(date)" > /data/notes.txt && cat /data/notes.txt'
+saved by c-vol1 at Sat Nov 28 14:39:10 UTC 2026
+
+$ docker rm -f c-vol1
+c-vol1
+
+# c-vol1 is deleted — mount the same volume in a brand-new container
+
+$ docker run --name c-vol2 -v lab2-data:/data alpine sh -c 'cat /data/notes.txt; echo "appended by c-vol2" >> /data/notes.txt; cat /data/notes.txt'
+saved by c-vol1 at Sat Nov 28 14:39:10 UTC 2026
+saved by c-vol1 at Sat Nov 28 14:39:10 UTC 2026
+appended by c-vol2
+
+$ docker rm -f c-vol2
+c-vol2
+
+==================== Part C — bind mount: a host folder mapped into the container ====================
+
+$ mkdir -p bind-data
+
+$ echo 'created on the HOST' > bind-data/host.txt
+
+$ docker run --name c-bind1 -v 'C:/Users/Lenovo/OneDrive/Desktop/2301010320-devops-lab2/bind-data:/data' alpine sh -c 'cat /data/host.txt; echo "written by container c-bind1" > /data/container.txt'
+created on the HOST
+
+$ docker rm -f c-bind1
+c-bind1
+
+# Container deleted, but the file it wrote is on the host
+
+$ ls -l bind-data
+total 2
+-rw-r--r-- 1 Lenovo 197121 29 Nov 28 20:09 container.txt
+-rw-r--r-- 1 Lenovo 197121 20 Nov 28 20:09 host.txt
+
+$ cat bind-data/container.txt
+written by container c-bind1
+
+# Edit on the host -> visible instantly in a new container
+
+$ echo 'edited on host' >> bind-data/host.txt
+
+$ docker run --name c-bind2 -v 'C:/Users/Lenovo/OneDrive/Desktop/2301010320-devops-lab2/bind-data:/data' alpine cat /data/host.txt
+created on the HOST
+edited on host
+
+$ docker rm -f c-bind2
+c-bind2
+
+==================== Cleanup ====================
+
+$ docker volume rm lab2-data
+lab2-data
+
+$ rm -rf bind-data
