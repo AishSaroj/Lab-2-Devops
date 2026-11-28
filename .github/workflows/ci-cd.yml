@@ -1,0 +1,99 @@
+# =============================================================
+# CI/CD pipeline — Experiment 8 (Continuous Deployment to Kubernetes)
+# =============================================================
+#  test  ->  build & push image (GHCR)  ->  deploy to Minikube
+#
+# The deploy job starts a throwaway Minikube cluster on the runner,
+# builds the image inside it, applies every manifest in k8s/,
+# pins the image to this commit's SHA, waits for the rollout and
+# smoke-tests the Service. Any failure fails the pipeline.
+# =============================================================
+name: CI/CD - Docker & Kubernetes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE_NAME: devops-lab2-app
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build-push:
+    name: Build & push image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (and push on main)
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE=ghcr.io/$OWNER/${IMAGE_NAME}
+          docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
+          if [ "${{ github.event_name }}" = "push" ]; then
+            docker push $IMAGE:${{ github.sha }}
+            docker push $IMAGE:latest
+          fi
+
+  deploy:
+    name: Deploy to Kubernetes (Minikube)
+    needs: build-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Minikube
+        uses: medyagh/setup-minikube@latest
+
+      - name: Build image inside Minikube
+        run: |
+          eval $(minikube docker-env)
+          docker build -t ${IMAGE_NAME}:${{ github.sha }} .
+
+      - name: Apply manifests
+        run: |
+          kubectl apply -f k8s/
+          kubectl set image deployment/devops-lab2-deployment app=${IMAGE_NAME}:${{ github.sha }}
+          kubectl annotate deployment/devops-lab2-deployment \
+            kubernetes.io/change-cause="CI deploy ${{ github.sha }}" --overwrite
+
+      - name: Wait for rollout
+        run: kubectl rollout status deployment/devops-lab2-deployment --timeout=180s
+
+      - name: Smoke test
+        run: |
+          kubectl get deploy,rs,pods,svc -o wide
+          URL=$(minikube service devops-lab2-service --url)
+          echo "Service URL: $URL"
+          curl -fsS "$URL/"
+          curl -fsS "$URL/health"
+
+      - name: Roll back on failure
+        if: failure()
+        run: |
+          kubectl rollout undo deployment/devops-lab2-deployment || true
+          kubectl describe deployment devops-lab2-deployment || true

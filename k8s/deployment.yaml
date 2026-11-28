@@ -1,0 +1,79 @@
+# =============================================================
+# Deployment — manages the desired state of our application pods
+# =============================================================
+# A Deployment ensures the specified number of pod replicas are
+# always running and handles rolling updates automatically.
+# =============================================================
+apiVersion: apps/v1       # API group for Deployments
+kind: Deployment
+metadata:
+  name: devops-lab2-deployment      # Deployment name (used in kubectl commands)
+  namespace: default
+  labels:
+    app: devops-lab2-app
+spec:
+  # ── Replica count ────────────────────────────────────────────
+  replicas: 2             # Start with 2 pod instances for availability
+
+  # ── Pod selector ─────────────────────────────────────────────
+  selector:
+    matchLabels:
+      app: devops-lab2-app          # Must match template labels below
+
+  # ── Rolling Update Strategy ──────────────────────────────────
+  # Zero-downtime updates: bring up 1 new pod before removing old
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1           # Allow 1 extra pod above desired count during update
+      maxUnavailable: 0     # Never reduce below desired count (zero downtime)
+
+  # ── Pod Template ─────────────────────────────────────────────
+  template:
+    metadata:
+      labels:
+        app: devops-lab2-app        # Label applied to every pod
+
+    spec:
+      containers:
+        - name: app                           # Container name (used in kubectl logs/exec)
+          image: devops-lab2-app:v1           # Image built locally and loaded into Minikube
+          imagePullPolicy: Never              # CRITICAL: use local image, don't pull from registry
+
+          ports:
+            - containerPort: 3000             # Port the app listens on inside the container
+
+          # ── Environment Variables from ConfigMap ──────────────
+          envFrom:
+            - configMapRef:
+                name: devops-lab2-config      # Injects all ConfigMap keys as env vars
+
+          # ── Resource Limits ───────────────────────────────────
+          # Prevents any single pod from consuming all node resources
+          resources:
+            requests:
+              memory: "64Mi"    # Minimum memory guaranteed to the pod
+              cpu: "100m"       # 100 millicores = 0.1 CPU core
+            limits:
+              memory: "128Mi"   # Maximum memory the pod can use
+              cpu: "250m"       # Maximum CPU the pod can use
+
+          # ── Liveness Probe ────────────────────────────────────
+          # Kubernetes restarts the container if this fails
+          livenessProbe:
+            httpGet:
+              path: /health     # Health check endpoint in our Express app
+              port: 3000
+            initialDelaySeconds: 15   # Wait 15s before first check (app startup time)
+            periodSeconds: 20         # Check every 20 seconds
+            failureThreshold: 3       # Restart after 3 consecutive failures
+
+          # ── Readiness Probe ───────────────────────────────────
+          # Traffic is only routed to a pod AFTER this passes
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10   # Wait 10s before first readiness check
+            periodSeconds: 10         # Check every 10 seconds
+            failureThreshold: 3       # Remove from service after 3 failures

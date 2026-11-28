@@ -1,0 +1,10 @@
+node_modules
+npm-debug.log
+.env
+.git
+.gitignore
+*.md
+docs
+__tests__
+*.test.js
+.DS_Store

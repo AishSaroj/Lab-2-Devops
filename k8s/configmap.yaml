@@ -1,0 +1,20 @@
+# =============================================================
+# ConfigMap — stores non-sensitive environment configuration
+# =============================================================
+# A ConfigMap decouples configuration from the container image.
+# This means we can change env vars without rebuilding the image.
+# =============================================================
+apiVersion: v1          # Core Kubernetes API version for ConfigMap
+kind: ConfigMap         # Object type
+metadata:
+  name: devops-lab2-config          # Name referenced in Deployment
+  namespace: default                # Kubernetes namespace
+  labels:
+    app: devops-lab2-app            # Label for grouping/filtering
+data:
+  # Key-value pairs injected as environment variables into pods
+  NODE_ENV: "production"
+  PORT: "3000"
+  APP_NAME: "devops-lab2-app"
+  # APP_VERSION is baked into each image tag (see Dockerfile ARG) so a
+  # rolling update to a new image shows the new version in responses.

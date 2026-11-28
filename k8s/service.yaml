@@ -1,0 +1,33 @@
+# =============================================================
+# Service — exposes the Deployment as a network endpoint
+# =============================================================
+# A Service provides a stable IP/DNS name for a set of pods.
+# Pods come and go (e.g. during scaling/updates), but the
+# Service endpoint stays constant. Traffic is load-balanced
+# across all matching healthy pods automatically.
+# =============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-lab2-service         # Service name (used in minikube service command)
+  namespace: default
+  labels:
+    app: devops-lab2-app
+spec:
+  # ── Service Type ─────────────────────────────────────────────
+  # NodePort: exposes the service on a static port on each node's IP.
+  # This is the correct type for Minikube (no cloud load balancer needed).
+  type: NodePort
+
+  # ── Pod Selector ─────────────────────────────────────────────
+  # The Service forwards traffic ONLY to pods with this label.
+  selector:
+    app: devops-lab2-app
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80              # Port the Service listens on (cluster-internal)
+      targetPort: 3000      # Port on the pod/container to forward to
+      nodePort: 30080       # External port on the Minikube node (30000-32767 range)
+                            # Access via: http://<minikube-ip>:30080
