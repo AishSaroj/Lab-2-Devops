@@ -25,8 +25,8 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 18
           cache: npm
@@ -41,7 +41,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -51,9 +51,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build (and push on main)
         run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          IMAGE=ghcr.io/$OWNER/${IMAGE_NAME}
-          docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
+          # GHCR names must be lowercase; naming the package after the repo
+          # lets GITHUB_TOKEN create it, and the source label links it back.
+          IMAGE=ghcr.io/$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "Image: $IMAGE"
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
           if [ "${{ github.event_name }}" = "push" ]; then
             docker push $IMAGE:${{ github.sha }}
             docker push $IMAGE:latest
@@ -64,7 +68,7 @@ jobs:
     needs: build-push
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Start Minikube
         uses: medyagh/setup-minikube@latest
