@@ -36,27 +36,27 @@ The version is baked into each image with `--build-arg APP_VERSION=...`, so ever
 ## 4. Architecture
 
 ```
-                         ┌───────────────────── GitHub ─────────────────────┐
-  git push ─────────────▶│ Actions: test ─▶ build & push (ghcr.io) ─▶ deploy │
-                         └──────────────────────────────────┬───────────────┘
+                         ┌───────────────────── GitHub ──────────────────────┐
+  git push ─────────────>│ Actions: test ─> build & push (ghcr.io) ─> deploy │
+                         └──────────────────────────────────┬────────────────┘
                                                             │ kubectl apply / set image
-                                                            ▼
+                                                            v
 ┌──────────────────────────── Minikube node (192.168.49.2) ───────────────────────────┐
 │                                                                                     │
 │   ConfigMap devops-lab2-config ──envFrom──┐                                         │
-│                                           ▼                                         │
-│   Deployment devops-lab2-deployment ─▶ ReplicaSet ─▶ Pod ─┬─ Pod ─┬─ ... (2..6)     │
+│                                           v                                         │
+│   Deployment devops-lab2-deployment ─> ReplicaSet ─> Pod ─┬─ Pod ─┬─ ... (2..6)     │
 │      RollingUpdate maxSurge=1               (image devops-lab2-app:<tag>, :3000)    │
-│      maxUnavailable=0                                     ▲       ▲                 │
-│                                                           │       │ label           │
-│   Service devops-lab2-service (NodePort) ── port 80 ──────┴───────┘ app=devops-lab2-app
-│      nodePort 30080                                                                 │
-│   HPA (cpu 50%, min 2, max 6)  ──scales──▶ Deployment                               │
+│      maxUnavailable=0                                     ^       ^                 │
+│                                                           │       │                 │
+│   Service devops-lab2-service (NodePort) ── port 80 ──────┴───────┘                 │
+│      nodePort 30080, selector app=devops-lab2-app                                   │
+│   HPA (cpu 50%, min 2, max 6)  ──scales──> Deployment                               │
 └─────────────────────────────────────────────────────────────────────────────────────┘
-               ▲
+               ^
    client ─────┘  minikube service --url  /  kubectl port-forward  /  <node-ip>:30080
 
-Docker Compose (local):   client :8080 ─▶ nginx ──(lab2-net, DNS "app")──▶ app :3000
+Docker Compose (local):   client :8080 ─> nginx ──(lab2-net, DNS "app")──> app :3000
 ```
 
 **Kubernetes objects**
@@ -153,7 +153,7 @@ $ docker rmi localhost:5000/devops-lab2-app:v1 && docker pull localhost:5000/dev
 Status: Downloaded newer image for localhost:5000/devops-lab2-app:v1
 ```
 
-Docker Hub uses the same flow: `docker login` → `docker tag devops-lab2-app:v1 <user>/devops-lab2-app:v1` → `docker push`. The CI pipeline pushes to GitHub Container Registry (`ghcr.io/<owner>/devops-lab2-app:<sha>` and `:latest`).
+Docker Hub uses the same flow: `docker login` → `docker tag devops-lab2-app:v1 <user>/devops-lab2-app:v1` → `docker push`. The CI pipeline pushes to GitHub Container Registry (`ghcr.io/<owner>/<repo>:<sha>` and `:latest`).
 
 **Docker Compose** (`docker-compose.yml`): nginx on host port 8080 acts as a reverse proxy to the app on network `lab2-net`. nginx starts only after the app's health check passes (`depends_on: condition: service_healthy`).
 
@@ -386,9 +386,9 @@ HPA event: `SuccessfulRescale  New size: 6; reason: cpu resource utilization (pe
 
 ```
 ┌────────┐   ┌──────────────────────────┐   ┌──────────────────────────────────────────────┐
-│  test  │──▶│ build-push               │──▶│ deploy                                       │
+│  test  │──>│ build-push               │──>│ deploy                                       │
 │ npm ci │   │ docker build             │   │ start Minikube on runner                     │
-│ npm    │   │ push ghcr.io/...:<sha>   │   │ build image :<sha>                           │
+│ npm    │   │ push ghcr.io/<repo>:sha  │   │ build image :<sha>                           │
 │  test  │   │ and :latest (push only)  │   │ kubectl apply -f k8s/   (all manifests)      │
 └────────┘   └──────────────────────────┘   │ kubectl set image ... :<sha> + change-cause  │
                                             │ kubectl rollout status --timeout=180s        │
